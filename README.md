@@ -8,7 +8,7 @@ Part of a set of three repositories:
 
 | Repository | Content |
 |---|---|
-| [omniverse-kit](https://github.com/i-mohit-malik/omniverse-kit) | Kit extensions I created |
+| [omniverse-kit-extensions](https://github.com/i-mohit-malik/omniverse-kit-extensions) | Kit extensions I created |
 | **omniverse-xr-integration** (this one) | XR samples on Kit 110, with the full problem log |
 | [omniverse-web-streaming](https://github.com/i-mohit-malik/omniverse-web-streaming) | Streaming a Kit USD viewer to a browser |
 
@@ -67,7 +67,7 @@ work/
    .\repo.bat launch -n my_company.my_editor.kit
    ```
 
-`my_company.my_usd_composer.kit` depends on `my_company.my_usd_composer_setup_extension` from [omniverse-kit](https://github.com/i-mohit-malik/omniverse-kit). Copy that extension into `source/extensions/` before building the Composer app.
+`my_company.my_usd_composer.kit` depends on `my_company.my_usd_composer_setup_extension` from [omniverse-kit-extensions](https://github.com/i-mohit-malik/omniverse-kit-extensions). Copy that extension into `source/extensions/` before building the Composer app.
 
 ## Licence note
 
