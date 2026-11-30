@@ -1,0 +1,396 @@
+From 378e6cc0900c2e7e64a194f7b43a68c454d2b89a Mon Sep 17 00:00:00 2001
+From: i-mohit-malik <mohitkumarmalik100@gmail.com>
+Date: Fri, 26 Jun 2026 11:50:26 +0530
+Subject: [PATCH] update legacy libs
+
+---
+ .../config/extension.toml                     |  4 +-
+ .../xr/samples/usd_scene_ui/_menu_toggle.py   | 58 +++++++++++++++++++
+ .../actiongraph_no_code_ui_example.py         | 10 ++--
+ .../kit/xr/samples/usd_scene_ui/extension.py  |  2 +
+ .../usd_scene_ui/prim_maker_example.py        | 25 +++++---
+ .../usd_scene_ui/prim_transform_example.py    | 18 +++---
+ .../kit/xr/samples/usd_scene_ui/tutorial.py   | 37 ++++++++++++
+ .../usd_scene_ui/widget_gallery_example.py    | 33 +++++++----
+ 8 files changed, 153 insertions(+), 34 deletions(-)
+ create mode 100644 source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/_menu_toggle.py
+ create mode 100644 source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/tutorial.py
+
+diff --git a/source/extensions/omni.kit.xr.samples.usd_scene_ui/config/extension.toml b/source/extensions/omni.kit.xr.samples.usd_scene_ui/config/extension.toml
+index 01e4369..b951ab8 100644
+--- a/source/extensions/omni.kit.xr.samples.usd_scene_ui/config/extension.toml
++++ b/source/extensions/omni.kit.xr.samples.usd_scene_ui/config/extension.toml
+@@ -24,8 +24,8 @@ reloadable = true
+ "omni.kit.widget.stage" = {}
+ "omni.ui" = {}
+ "omni.ui.scene" = {}
+-"omni.kit.xr.scene_view.core" = {}
+-"omni.kit.xr.scene_view.utils" = {}
++"omni.kit.scene_view.xr" = {}
++"omni.kit.scene_view.xr_utils" = {}
+ "omni.usd" = {}
+ "omni.kit.property.transform" = {}
+ "omni.kit.property.usd" = {}
+diff --git a/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/_menu_toggle.py b/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/_menu_toggle.py
+new file mode 100644
+index 0000000..d9a3bac
+--- /dev/null
++++ b/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/_menu_toggle.py
+@@ -0,0 +1,58 @@
++# Copyright (c) 2024, NVIDIA CORPORATION.  All rights reserved.
++# SPDX-License-Identifier: LicenseRef-NvidiaProprietary
++
++from typing import Callable
++
++import omni.kit.menu.utils
++from omni.kit.menu.utils import MenuItemDescription
++
++
++class SimpleMenuToggle:
++    """Replacement for XREditorMenuToggleItem that uses onclick_fn instead of
++    the actions registry (which changed between Kit 109 and 110)."""
++
++    def __init__(self, menu_location: str, callback: Callable[[bool], None], value: bool = False):
++        self._ticked = value
++        self._callback = callback
++
++        parts = menu_location.split("/")
++        item_name = parts[-1]
++        self._menu_title = parts[0]
++
++        self._menu_item = MenuItemDescription(
++            name=item_name,
++            ticked=True,
++            ticked_value=value,
++            onclick_fn=self._on_click,
++        )
++
++        sub_menu = [self._menu_item]
++        for part in reversed(parts[1:-1]):
++            sub_menu = [MenuItemDescription(name=part, sub_menu=sub_menu)]
++
++        self._root_menu = sub_menu
++        omni.kit.menu.utils.add_menu_items(self._root_menu, self._menu_title)
++
++    def __del__(self):
++        self.destroy()
++
++    def destroy(self):
++        if self._root_menu is not None:
++            omni.kit.menu.utils.remove_menu_items(self._root_menu, self._menu_title)
++            self._root_menu = None
++
++    def _on_click(self):
++        self._ticked = not self._ticked
++        self._menu_item.ticked_value = self._ticked
++        omni.kit.menu.utils.refresh_menu_items(self._menu_title)
++        self._callback(self._ticked)
++
++    @property
++    def ticked_value(self) -> bool:
++        return self._ticked
++
++    @ticked_value.setter
++    def ticked_value(self, value: bool) -> None:
++        self._ticked = value
++        self._menu_item.ticked_value = value
++        omni.kit.menu.utils.refresh_menu_items(self._menu_title)
+diff --git a/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/actiongraph_no_code_ui_example.py b/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/actiongraph_no_code_ui_example.py
+index 12a17fb..5ee279a 100644
+--- a/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/actiongraph_no_code_ui_example.py
++++ b/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/actiongraph_no_code_ui_example.py
+@@ -13,7 +13,7 @@ import asyncio
+ import carb.events
+ import omni.kit
+ import omni.kit.window.file
+-from omni.kit.xr.core import XREditorMenuToggleItem
++from ._menu_toggle import SimpleMenuToggle
+ 
+ PRIM_TRANSFORM_EXAMPLE_MENU_PATH: str = "Examples/(XR UI) Action Graph No Code UI"
+ 
+@@ -32,11 +32,11 @@ class ActionGraphNoCodeUiExample:
+ 
+     def __init__(self, ext_id: str):
+         self._ext_id = ext_id
+-        self._example_menu_item = XREditorMenuToggleItem(
+-            self._ext_id, PRIM_TRANSFORM_EXAMPLE_MENU_PATH, self._toggle_example, value=False
++        self._example_menu_item = SimpleMenuToggle(
++            PRIM_TRANSFORM_EXAMPLE_MENU_PATH, self._toggle_example, False
+         )
+ 
+-    def _toggle_example(self, _menu_path: str, should_show: bool) -> None:
++    def _toggle_example(self, should_show: bool) -> None:
+         if should_show:
+ 
+             async def __load_scene():
+@@ -54,4 +54,6 @@ class ActionGraphNoCodeUiExample:
+             omni.kit.window.file.prompt_if_unsaved_stage(lambda *_: asyncio.ensure_future(__load_scene()))
+ 
+     def destroy(self):
++        if self._example_menu_item:
++            self._example_menu_item.destroy()
+         self._example_menu_item = None
+diff --git a/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/extension.py b/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/extension.py
+index cd791af..1c0128a 100644
+--- a/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/extension.py
++++ b/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/extension.py
+@@ -59,6 +59,8 @@ class XRSceneViewExampleExtension(omni.ext.IExt):
+             self._prim_transform_example.destroy()
+             self._prim_transform_example = None
+ 
++        if self._prim_maker_example:
++            self._prim_maker_example.destroy()
+         self._prim_maker_example = None
+ 
+         if self._ag_no_code_ui_example:
+diff --git a/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/prim_maker_example.py b/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/prim_maker_example.py
+index 9e94882..e8406d4 100644
+--- a/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/prim_maker_example.py
++++ b/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/prim_maker_example.py
+@@ -14,11 +14,12 @@ import omni.kit.commands
+ import omni.usd
+ from omni import ui
+ from omni.kit.ui import EditorMenu
+-from omni.kit.xr.core import XREditorMenuToggleItem
+-from omni.kit.xr.scene_view.utils.manipulator_components.area_2d_component import Area2DComponent
+-from omni.kit.xr.scene_view.utils.manipulator_components.transformable_components import TranslationHandleComponent
+-from omni.kit.xr.scene_view.utils.manipulator_components.widget_component import WidgetComponent
+-from omni.kit.xr.scene_view.utils.ui_container import UiContainer
++from omni.kit.scene_view.xr_utils.manipulator_components.area_2d_component import Area2DComponent
++from omni.kit.scene_view.xr_utils.manipulator_components.transformable_components import TranslationHandleComponent
++from omni.kit.scene_view.xr_utils.manipulator_components.widget_component import WidgetComponent
++from omni.kit.scene_view.xr import XRSceneView
++from omni.kit.scene_view.xr_utils.ui_container import UiContainer
++from ._menu_toggle import SimpleMenuToggle
+ from omni.ui import Menu, color, scene
+ 
+ PRIM_MAKER_EXAMPLE_MENU_PATH: str = "Examples/(XR UI) Prim Maker"
+@@ -143,12 +144,12 @@ class PrimMakerExampleUI(ui.Widget):
+ 
+ class PrimMakerExample:
+     def __init__(self, ext_id: str):
+-        self.example_menu_item = XREditorMenuToggleItem(
+-            ext_id, PRIM_MAKER_EXAMPLE_MENU_PATH, self._toggle_example, value=False
++        self.example_menu_item = SimpleMenuToggle(
++            PRIM_MAKER_EXAMPLE_MENU_PATH, self._toggle_example, False
+         )
+         self.ui_container: UiContainer[PrimMakerExampleUI] | None = None
+ 
+-    def _toggle_example(self, _menu_path: str, should_show: bool) -> None:
++    def _toggle_example(self, should_show: bool) -> None:
+         """
+         Toggle the example UI widget visible.
+ 
+@@ -172,8 +173,14 @@ class PrimMakerExample:
+             translate_handle_component = TranslationHandleComponent(width=200, height=16, origin=Area2DComponent.BOTTOM)
+             widget_component.add_child(translate_handle_component, Area2DComponent.TOP)
+ 
+-            self.ui_container = UiContainer(widget_component)
++            self.ui_container = UiContainer(XRSceneView, initial_component=widget_component)
+         else:
+             if self.ui_container:
+                 self.ui_container.root.clear()
+                 self.ui_container = None
++
++    def destroy(self):
++        if self.example_menu_item:
++            self.example_menu_item.destroy()
++        self.example_menu_item = None
++        self.ui_container = None
+diff --git a/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/prim_transform_example.py b/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/prim_transform_example.py
+index 2bb6503..0354d1b 100644
+--- a/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/prim_transform_example.py
++++ b/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/prim_transform_example.py
+@@ -17,9 +17,10 @@ from carb.events import ISubscription
+ from omni import ui
+ from omni.kit.property.transform.scripts.transform_widget import TransformAttributeWidget
+ from omni.kit.property.usd.prim_selection_payload import PrimSelectionPayload
+-from omni.kit.xr.core import XREditorMenuToggleItem
+-from omni.kit.xr.scene_view.utils import UiContainer, WidgetComponent
+-from omni.kit.xr.scene_view.utils.spatial_source import SpatialSource
++from omni.kit.scene_view.xr import XRSceneView
++from omni.kit.scene_view.xr_utils import UiContainer, WidgetComponent
++from omni.kit.scene_view.xr_utils.spatial_source import SpatialSource
++from ._menu_toggle import SimpleMenuToggle
+ from omni.ui import color as cl
+ from omni.ui import scene
+ from pxr import Gf, Sdf, Usd, UsdGeom
+@@ -120,8 +121,8 @@ class PrimTransformExample:
+     """
+ 
+     def __init__(self, ext_id: str):
+-        self._example_menu_item = XREditorMenuToggleItem(
+-            ext_id, PRIM_TRANSFORM_EXAMPLE_MENU_PATH, self._toggle_example, value=False
++        self._example_menu_item = SimpleMenuToggle(
++            PRIM_TRANSFORM_EXAMPLE_MENU_PATH, self._toggle_example, False
+         )
+ 
+         self._widget_container: UiContainer[PrimInfoWidget] | None = None
+@@ -130,9 +131,11 @@ class PrimTransformExample:
+ 
+     def destroy(self):
+         self._hide()
++        if self._example_menu_item:
++            self._example_menu_item.destroy()
+         self._example_menu_item = None
+ 
+-    def _toggle_example(self, _menu_path: str, should_show: bool) -> None:
++    def _toggle_example(self, should_show: bool) -> None:
+         """
+         Toggle the example UI widget visible.
+ 
+@@ -214,7 +217,8 @@ class PrimTransformExample:
+         )
+ 
+         self._widget_container = UiContainer(
+-            widget_component,
++            XRSceneView,
++            initial_component=widget_component,
+             # Optional SpatialSources. If these are removed, the widget will be at static at origin.
+             space_stack=[
+                 # Parent the widget to the prim_path.
+diff --git a/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/tutorial.py b/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/tutorial.py
+new file mode 100644
+index 0000000..cbe92aa
+--- /dev/null
++++ b/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/tutorial.py
+@@ -0,0 +1,37 @@
++import asyncio
++import math
++from typing import Any, Callable, Dict, Optional
++import carb.events
++import omni.kit
++import omni.kit.window.file
++from ._menu_toggle import SimpleMenuToggle
++import omni.kit.commands
++from omni import ui
++from omni.kit.scene_view.xr import XRSceneView
++from omni.kit.scene_view.xr_utils import UiContainer, WidgetComponent
++from omni.kit.scene_view.xr_utils.spatial_source import RotationSpace, SpatialSource
++from omni.ui import scene
++import weakref
++import omni
++import omni.kit.app as app
++from carb.events import ISubscription
++from omni.kit.property.transform.scripts.transform_widget import TransformAttributeWidget
++from omni.kit.property.usd.prim_selection_payload import PrimSelectionPayload
++from omni.ui import color as cl
++from omni.ui import scene
++from pxr import Gf, Sdf, Usd, UsdGeom
++from enum import Enum, auto
++import omni.usd
++from omni import ui
++from omni.kit.ui import EditorMenu
++from omni.kit.scene_view.xr_utils.manipulator_components.area_2d_component import Area2DComponent
++from omni.kit.scene_view.xr_utils.manipulator_components.transformable_components import TranslationHandleComponent
++from omni.kit.scene_view.xr_utils.manipulator_components.widget_component import WidgetComponent
++from omni.kit.scene_view.xr import XRSceneView
++from omni.kit.scene_view.xr_utils.ui_container import UiContainer
++from ._menu_toggle import SimpleMenuToggle
++from omni.ui import Menu, color, scene
++from typing import Optional
++import carb
++import omni.ext
++import omni.kit.ui
+\ No newline at end of file
+diff --git a/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/widget_gallery_example.py b/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/widget_gallery_example.py
+index cbb1e3e..5151d9e 100644
+--- a/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/widget_gallery_example.py
++++ b/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/widget_gallery_example.py
+@@ -12,9 +12,10 @@ from typing import Any, Callable, Dict, Optional
+ 
+ import omni.kit.commands
+ from omni import ui
+-from omni.kit.xr.core import XREditorMenuToggleItem
+-from omni.kit.xr.scene_view.utils import UiContainer, WidgetComponent
+-from omni.kit.xr.scene_view.utils.spatial_source import RotationSpace, SpatialSource
++from omni.kit.scene_view.xr import XRSceneView
++from omni.kit.scene_view.xr_utils import UiContainer, WidgetComponent
++from omni.kit.scene_view.xr_utils.spatial_source import RotationSpace, SpatialSource
++from ._menu_toggle import SimpleMenuToggle
+ from omni.ui import scene
+ from pxr import Gf
+ 
+@@ -102,14 +103,17 @@ class WidgetGalleryExample:
+         self._rotatable_text_widget_container: Optional[UiContainer] = None
+         self._rotatable_slider_widget_container: Optional[UiContainer] = None
+ 
+-        self._example_menu_item = XREditorMenuToggleItem(
+-            ext_id, WIDGET_GALLERY_EXAMPLE_MENU_PATH, self._toggle_example, value=False
++        self._example_menu_item = SimpleMenuToggle(
++            WIDGET_GALLERY_EXAMPLE_MENU_PATH, self._toggle_example, False
+         )
+ 
+     def destroy(self):
+         self._hide()
++        if self._example_menu_item:
++            self._example_menu_item.destroy()
++        self._example_menu_item = None
+ 
+-    def _toggle_example(self, _menu_path: str, should_show: bool) -> None:
++    def _toggle_example(self, should_show: bool) -> None:
+         """
+         Toggle the example UI widget visible.
+ 
+@@ -151,7 +155,7 @@ class WidgetGalleryExample:
+         # 1. Place static "Simple Text" at the origin.
+         static_text_widget_component = WidgetComponent(SimpleTextWidget, width=400, height=200)
+ 
+-        self._static_text_widget_container = UiContainer(static_text_widget_component)
++        self._static_text_widget_container = UiContainer(XRSceneView, initial_component=static_text_widget_component)
+ 
+         # 2. Camera facing widget 200 units above the Static Label.
+         # Increase the resolution_scale. Notice that the text appears sharper.
+@@ -164,7 +168,8 @@ class WidgetGalleryExample:
+         )
+ 
+         self._camera_facing_widget_container = UiContainer(
+-            camera_facing_widget_component,
++            XRSceneView,
++            initial_component=camera_facing_widget_component,
+             space_stack=[
+                 SpatialSource.new_translation_source(Gf.Vec3d(0, 200, 0)),
+                 SpatialSource.new_look_at_camera_source(),
+@@ -175,7 +180,8 @@ class WidgetGalleryExample:
+         counting_widget_component = WidgetComponent(CountingWidget, width=200, height=200, resolution_scale=2)
+ 
+         self._counting_widget_container = UiContainer(
+-            counting_widget_component,
++            XRSceneView,
++            initial_component=counting_widget_component,
+             space_stack=[
+                 SpatialSource.new_translation_source(Gf.Vec3d(-600, 100, 0)),
+                 SpatialSource.new_rotation_source(Gf.Vec3d(0, 45, 0)),
+@@ -196,7 +202,8 @@ class WidgetGalleryExample:
+             )
+ 
+             self._parented_widget_container = UiContainer(
+-                parented_widget_component,
++                XRSceneView,
++                initial_component=parented_widget_component,
+                 space_stack=[
+                     SpatialSource.new_prim_path_source(cube_prim_path),
+                     SpatialSource.new_translation_source(Gf.Vec3d(0, 100, 0)),
+@@ -214,7 +221,8 @@ class WidgetGalleryExample:
+ 
+         self._rotation_source = SpatialSource.new_rotation_source(Gf.Vec3d(0, 45, 0))
+         self._rotatable_text_widget_container = UiContainer(
+-            rotatable_text_widget_component,
++            XRSceneView,
++            initial_component=rotatable_text_widget_component,
+             space_stack=[SpatialSource.new_translation_source(Gf.Vec3d(-600, 350, 0)), self._rotation_source],
+         )
+ 
+@@ -230,7 +238,8 @@ class WidgetGalleryExample:
+         )
+ 
+         self._rotatable_slider_widget_container = UiContainer(
+-            rotatable_slider_widget_component,
++            XRSceneView,
++            initial_component=rotatable_slider_widget_component,
+             space_stack=[
+                 SpatialSource.new_translation_source(Gf.Vec3d(-600, 200, 0)),
+                 SpatialSource.new_rotation_source(Gf.Vec3d(0, 45, 0)),
+-- 
+2.54.0.windows.1
+

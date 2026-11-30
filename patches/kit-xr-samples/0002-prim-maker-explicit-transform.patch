@@ -1,0 +1,29 @@
+diff --git a/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/prim_maker_example.py b/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/prim_maker_example.py
+index e8406d4..26e18a4 100644
+--- a/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/prim_maker_example.py
++++ b/source/extensions/omni.kit.xr.samples.usd_scene_ui/omni/kit/xr/samples/usd_scene_ui/prim_maker_example.py
+@@ -19,6 +19,8 @@ from omni.kit.scene_view.xr_utils.manipulator_components.transformable_component
+ from omni.kit.scene_view.xr_utils.manipulator_components.widget_component import WidgetComponent
+ from omni.kit.scene_view.xr import XRSceneView
+ from omni.kit.scene_view.xr_utils.ui_container import UiContainer
++from omni.kit.scene_view.xr_utils.spatial_source import SpatialSource
++from pxr import Gf
+ from ._menu_toggle import SimpleMenuToggle
+ from omni.ui import Menu, color, scene
+ 
+@@ -173,7 +175,14 @@ class PrimMakerExample:
+             translate_handle_component = TranslationHandleComponent(width=200, height=16, origin=Area2DComponent.BOTTOM)
+             widget_component.add_child(translate_handle_component, Area2DComponent.TOP)
+ 
+-            self.ui_container = UiContainer(XRSceneView, initial_component=widget_component)
++            transform = Gf.Matrix4d(Gf.Rotation(Gf.Vec3d(1, 0, 0), 90), Gf.Vec3d(0, 0, 200))
++            self.ui_container = UiContainer(
++                XRSceneView,
++                initial_component=widget_component,
++                space_stack=[
++                    SpatialSource.new_transform_matrix_source(transform),
++                ],
++            )
+         else:
+             if self.ui_container:
+                 self.ui_container.root.clear()
