@@ -1,0 +1,31 @@
+diff --git a/premake5.lua b/premake5.lua
+index fcd8224..6e1539e 100644
+--- a/premake5.lua
++++ b/premake5.lua
+@@ -15,3 +15,7 @@ repo_build.prebuild_copy {
+ }
+ 
+ -- Apps: for each app generate batch files and a project based on kit files (e.g. my_name.my_app.kit)
++
++define_app("my_company.my_editor.kit")
++
++define_app("my_company.my_usd_composer.kit")
+\ No newline at end of file
+diff --git a/repo.toml b/repo.toml
+index 5082b53..c050bdc 100644
+--- a/repo.toml
++++ b/repo.toml
+@@ -114,7 +114,12 @@ publish_pip_cache = false
+ 
+ [repo_precache_exts]
+ # Apps to run and precache
+-apps = [
++apps = ["${root}/source/apps/my_company.my_editor.kit", "${root}/source/apps/my_company.my_usd_composer.kit"]
++
++ext_folders = [
++    "${root}/source/extensions",
++    "${root}/source/apps",
++    "${root}/../kit-xr-samples/source/extensions",
+ ]
+ 
+ registries = [
